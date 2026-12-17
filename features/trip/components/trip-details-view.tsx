@@ -1,7 +1,7 @@
 "use client";
 
+import { Loader2, Sparkles, Wrench } from "lucide-react";
 import Link from "next/link";
-import { CalendarPlus, Sparkles } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -11,7 +11,10 @@ import {
     CardHeader,
     CardTitle,
 } from "@/components/ui/card";
+import { usePlanStream } from "@/features/ai/hooks/use-plan-stream";
 import type { TripPlan, TripStatus } from "@/features/trip/types";
+import { TripPlanDisplay } from "./trip-plan-display";
+import { AddToCalendarButton } from "./add-to-calendar-button";
 
 type TripDetailViewProps = {
     trip: {
@@ -51,9 +54,13 @@ function StatusBadge({ status }: { status: TripStatus }) {
         </span>
     );
 }
+function formatToolName(name: string) {
+    return name.replace(/_/g, " ");
+}
 
 export function TripDetailView({ trip }: TripDetailViewProps) {
     const status = trip.status as TripStatus;
+    const { generatePlan, isGenerating, streamingText, toolsUsed } = usePlanStream()
 
     return (
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
@@ -72,22 +79,29 @@ export function TripDetailView({ trip }: TripDetailViewProps) {
                     </p>
                 </div>
                 <div className="flex shrink-0 gap-2">
-                    <Button disabled={status === "planned"}>
-                        <Sparkles data-icon="inline-start" />
-                        Generate plan
+                    <Button
+                        disabled={isGenerating || status === "planned"}
+                        onClick={() => generatePlan(trip.id)}
+                    >
+                        {isGenerating ? (
+                            <Loader2 data-icon="inline-start" className="animate-spin" />
+                        ) : (
+                            <Sparkles data-icon="inline-start" />
+                        )}
+                        {isGenerating ? "Generating..." : "Generate plan"}
                     </Button>
-                    <Button variant="outline" disabled={status !== "planned"}>
-                        <CalendarPlus data-icon="inline-start" />
-                        Add to calendar
-                    </Button>
+                    <AddToCalendarButton
+                        tripId={trip.id}
+                        disabled={status !== "planned"}
+                    />
                 </div>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
                 <Card>
                     <CardHeader>
-                        <CardTitle>Route</CardTitle>
-                        <CardDescription>Your trip at a glance</CardDescription>
+                        <CardTitle>Trip details</CardTitle>
+                        <CardDescription>Your submitted preferences</CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-2 text-sm">
                         <p>
@@ -96,6 +110,10 @@ export function TripDetailView({ trip }: TripDetailViewProps) {
                         <p>
                             <span className="text-muted-foreground">To:</span>{" "}
                             {trip.destination}
+                        </p>
+                        <p>
+                            <span className="text-muted-foreground">Start:</span>{" "}
+                            {formatDate(trip.startDate)}
                         </p>
                         <p>
                             <span className="text-muted-foreground">Duration:</span>{" "}
@@ -121,31 +139,57 @@ export function TripDetailView({ trip }: TripDetailViewProps) {
                 </Card>
             </div>
 
-            <Card>
-                <CardHeader>
-                    <CardTitle>Itinerary</CardTitle>
-                    <CardDescription>
-                        {status === "planned"
-                            ? "Your generated travel plan"
-                            : "Generate a plan to see your day-by-day itinerary"}
-                    </CardDescription>
-                </CardHeader>
-                <CardContent>
-                    {trip.plan ? (
-                        <pre className="overflow-x-auto rounded-lg bg-muted/50 p-4 text-xs leading-relaxed">
-                            {JSON.stringify(trip.plan, null, 2)}
-                        </pre>
-                    ) : (
+            {isGenerating && (
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Planning your trip</CardTitle>
+                        <CardDescription>
+                            The agent is searching options and building your itinerary
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent className="flex flex-col gap-4">
+                        {toolsUsed.length > 0 && (
+                            <div className="flex flex-wrap gap-2">
+                                {toolsUsed.map((tool) => (
+                                    <span
+                                        key={tool}
+                                        className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs font-medium"
+                                    >
+                                        <Wrench className="size-3" />
+                                        {formatToolName(tool)}
+                                    </span>
+                                ))}
+                            </div>
+                        )}
+                        <div className="max-h-64 overflow-y-auto rounded-lg bg-muted/40 p-4 text-sm leading-relaxed whitespace-pre-wrap">
+                            {streamingText || "Starting planner agent..."}
+                        </div>
+                    </CardContent>
+                </Card>
+            )}
+
+            {trip.plan ? (
+                <TripPlanDisplay plan={trip.plan} />
+            ) : !isGenerating ? (
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Itinerary</CardTitle>
+                        <CardDescription>
+                            Generate a plan to see your day-by-day itinerary
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
                         <div className="rounded-lg border border-dashed px-6 py-10 text-center">
                             <Sparkles className="mx-auto mb-3 size-5 text-muted-foreground" />
                             <p className="text-sm font-medium">No plan yet</p>
                             <p className="mt-1 text-sm text-muted-foreground">
-                                Hit &quot;Generate plan&quot; to build your itinerary with AI.
+                                Hit &quot;Generate plan&quot; to search flights, hotels, and
+                                build your itinerary with AI.
                             </p>
                         </div>
-                    )}
-                </CardContent>
-            </Card>
+                    </CardContent>
+                </Card>
+            ) : null}
 
             <Button
                 variant="ghost"
